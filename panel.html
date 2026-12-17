@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>多列书签</title>
+  <link rel="stylesheet" href="panel.css">
+</head>
+<body>
+  <header class="topbar">
+    <input id="search" type="search" placeholder="搜索书签…" autocomplete="off" spellcheck="false">
+    <div class="crumb-wrap">
+      <button id="sidebar-toggle" class="icon-btn small" title="显示/隐藏文件夹栏">☰</button>
+      <nav id="breadcrumb" class="breadcrumb" aria-label="当前位置"></nav>
+    </div>
+    <button id="menu-btn" class="icon-btn" title="更多操作">⋮</button>
+    <button id="open-tab" class="icon-btn" title="在新标签页中打开">⤢</button>
+  </header>
+  <div class="layout">
+    <nav id="sidebar" class="sidebar"></nav>
+    <main class="main" id="main">
+      <div id="status" class="status"></div>
+      <div id="bookmarks" class="bookmarks"></div>
+      <div id="empty" class="empty" hidden>没有找到书签</div>
+    </main>
+  </div>
+
+  <div id="ctx-menu" class="ctx-menu" hidden></div>
+
+  <dialog id="form-dialog" class="dialog">
+    <form id="form" novalidate>
+      <h3 id="form-title">新建书签</h3>
+      <label class="field" id="row-title">
+        <span>名称</span>
+        <input id="f-title" type="text" autocomplete="off">
+      </label>
+      <label class="field" id="row-url">
+        <span>网址</span>
+        <input id="f-url" type="text" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="field" id="row-parent">
+        <span>文件夹</span>
+        <select id="f-parent"></select>
+      </label>
+      <div class="dialog-actions">
+        <button type="button" id="form-cancel" class="btn">取消</button>
+        <button type="submit" id="form-save" class="btn primary">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" class="dialog small">
+    <form method="dialog">
+      <p id="confirm-text"></p>
+      <div class="dialog-actions">
+        <button type="button" id="confirm-cancel" class="btn">取消</button>
+        <button type="button" id="confirm-ok" class="btn danger">删除</button>
+      </div>
+    </form>
+  </dialog>
+
+  <input id="file-import" type="file" accept=".html,.htm,text/html" hidden>
+  <script src="panel.js"></script>
+</body>
+</html>
