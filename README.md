@@ -1,5 +1,8 @@
 # 多列书签
 
+> 仓库地址：https://github.com/lzhl1993/multi-column-bookmarks  
+> 下载最新版本：[Releases](https://github.com/lzhl1993/multi-column-bookmarks/releases)
+
 一个 Chromium 系浏览器（Chrome / Edge / Brave 等）扩展：把书签以多列并排的方式展示，充分利用横向空间，适合当作网址导航或默认首页使用。
 
 ## 功能特点
