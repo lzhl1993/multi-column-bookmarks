@@ -14,6 +14,9 @@
   "side_panel": {
     "default_path": "panel.html"
   },
+  "chrome_url_overrides": {
+    "newtab": "panel.html"
+  },
   "action": {
     "default_title": "打开多列书签",
     "default_icon": {
