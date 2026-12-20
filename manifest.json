@@ -10,7 +10,8 @@
     "48": "icons/icon48.png",
     "128": "icons/icon128.png"
   },
-  "permissions": ["bookmarks", "sidePanel", "favicon"],
+  "permissions": ["bookmarks", "sidePanel", "favicon", "storage", "alarms"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
   "side_panel": {
     "default_path": "panel.html"
   },

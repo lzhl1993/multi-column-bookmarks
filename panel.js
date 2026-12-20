@@ -1,4 +1,9 @@
 const FAVICON_BASE = chrome.runtime.getURL('/_favicon/');
+const FOLDER_ICON =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path fill="#434fcf" d="M1.5 3.5h4.2l1.5 1.6h7.3v7.4h-13z"/></svg>'
+  );
 const DEFAULT_ICON =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
@@ -7,6 +12,7 @@ const DEFAULT_ICON =
 
 const els = {
   sidebar: document.getElementById('sidebar'),
+  sidebarResizer: document.getElementById('sidebar-resizer'),
   bookmarks: document.getElementById('bookmarks'),
   status: document.getElementById('status'),
   empty: document.getElementById('empty'),
@@ -32,6 +38,24 @@ const els = {
   confirmCancel: document.getElementById('confirm-cancel'),
   confirmOk: document.getElementById('confirm-ok'),
   fileImport: document.getElementById('file-import'),
+  webdavDialog: document.getElementById('webdav-dialog'),
+  wdUrl: document.getElementById('wd-url'),
+  wdUser: document.getElementById('wd-user'),
+  wdPass: document.getElementById('wd-pass'),
+  wdKeep: document.getElementById('wd-keep'),
+  wdAuto: document.getElementById('wd-auto'),
+  wdStatus: document.getElementById('wd-status'),
+  wdList: document.getElementById('wd-list'),
+  wdRefresh: document.getElementById('wd-refresh'),
+  wdClose: document.getElementById('wd-close'),
+  wdSave: document.getElementById('wd-save'),
+  wdBackup: document.getElementById('wd-backup'),
+  wdTest: document.getElementById('wd-test'),
+  wdConnDot: document.getElementById('wd-conn-dot'),
+  wdConnText: document.getElementById('wd-conn-text'),
+  localBackup: document.getElementById('local-backup'),
+  localRestore: document.getElementById('local-restore'),
+  fileRestoreJson: document.getElementById('file-restore-json'),
 };
 
 let categories = []; // 全部书签 + 所有文件夹（包括 书签栏/其他书签 等根节点）
@@ -42,6 +66,8 @@ let catsById = new Map();
 let childrenByParent = new Map();
 let rootFolders = []; // 书签栏、其他书签 等
 let selectedId = 'all';
+let globalView = 'horizontal'; // 全局文件夹视图：horizontal | vertical
+let onlineFavicons = false; // 可选：直接从网站联网获取 /favicon.ico
 let expandedIds = new Set(); // 侧栏展开的文件夹
 let expandInitialized = false;
 let editing = null; // { kind, mode, node }
@@ -57,6 +83,14 @@ function faviconUrl(url) {
   const u = FAVICON_BASE + '?pageUrl=' + encodeURIComponent(url) + '&size=32';
   faviconCache.set(url, u);
   return u;
+}
+
+function remoteFaviconUrl(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol === 'http:' || u.protocol === 'https:') return u.origin + '/favicon.ico';
+  } catch (_) {}
+  return '';
 }
 
 function collect(node, path, out) {
@@ -105,14 +139,25 @@ async function load() {
 
   const allCat = {
     id: 'all',
-    title: '全部书签',
+    title: '首页',
     items: allItems,
     depth: 0,
-    pathArr: [{ id: 'all', title: '全部书签' }],
+    pathArr: [{ id: 'all', title: '首页' }],
     isAll: true,
+  };
+  const allVerticalCat = {
+    id: 'all-v',
+    title: '首页',
+    items: allItems,
+    depth: 0,
+    pathArr: [{ id: 'all-v', title: '首页' }],
+    isAll: true,
+    isVertical: true,
   };
   categories.push(allCat);
   catsById.set('all', allCat);
+  categories.push(allVerticalCat);
+  catsById.set('all-v', allVerticalCat);
 
   // 递归遍历所有文件夹（树结构），根节点（书签栏等）也是可选分类
   function walk(node, depth, parentPath) {
@@ -121,11 +166,25 @@ async function load() {
     const items = [];
     collect(node, pathArr.map((p) => p.title), items);
     const folderChildren = (node.children || []).filter((c) => !c.url);
+    const directItems = [];
+    for (const c of node.children || []) {
+      if (!c.url) continue;
+      directItems.push({
+        id: c.id,
+        title: (c.title || c.url).trim(),
+        url: c.url,
+        index: c.index ?? 0,
+        folderPath: pathArr.map((p) => p.title).join(' / '),
+        parentId: node.id,
+      });
+    }
 
     const cat = {
       id: node.id,
       title,
       items,
+      directItems,
+      childFolders: [],
       depth,
       parentId: node.parentId,
       folderPath: pathArr.map((p) => p.title).join(' / '),
@@ -144,7 +203,11 @@ async function load() {
       childrenByParent.get(node.parentId).push(cat);
     }
 
-    for (const child of folderChildren) walk(child, depth + 1, pathArr);
+    for (const child of folderChildren) {
+      const childCat = walk(child, depth + 1, pathArr);
+      if (childCat) cat.childFolders.push(childCat);
+    }
+    return cat;
   }
 
   for (const rc of rootChildren) walk(rc, 0, []);
@@ -250,14 +313,17 @@ function focusFolder(id) {
 function renderSidebar() {
   els.sidebar.textContent = '';
   const allCat = catsById.get('all');
-  if (allCat) addSideRow(allCat);
-  for (const rf of rootFolders) addSideRow(rf);
+  if (allCat) addSideRow(allCat, true);
+  for (const rf of rootFolders) addSideRow(rf, false);
 
-  function addSideRow(cat) {
+  function addSideRow(cat, isHome) {
+    const isActive = isHome
+      ? selectedId === 'all' || selectedId === 'all-v'
+      : cat.id === selectedId;
     const div = document.createElement('div');
-    div.className = 'side-item' + (cat.id === selectedId ? ' active' : '');
+    div.className = 'side-item' + (isActive ? ' active' : '');
     div.title = cat.folderPath || cat.title;
-    if (cat.depth > 0 || !cat.isAll) div.style.paddingLeft = 5 + cat.depth * 14 + 'px';
+    div.style.paddingLeft = 3 + cat.depth * 10 + 'px';
 
     // 展开/折叠箭头
     const arrow = document.createElement('span');
@@ -271,7 +337,7 @@ function renderSidebar() {
         renderSidebar();
       });
     } else {
-      arrow.className = 'side-arrow empty';
+      arrow.className = 'side-arrow placeholder';
     }
 
     const name = document.createElement('span');
@@ -284,7 +350,14 @@ function renderSidebar() {
 
     div.append(arrow, name, count);
 
-    div.addEventListener('click', () => selectCategory(cat.id));
+    div.addEventListener('click', async () => {
+      if (isHome) {
+        const view = await getHomeDefaultView();
+        selectCategory(view === 'vertical' ? 'all-v' : 'all');
+      } else {
+        selectCategory(cat.id);
+      }
+    });
 
     if (cat.isFolder) {
       div.addEventListener('contextmenu', (e) => {
@@ -351,7 +424,7 @@ function renderBreadcrumb() {
   const path =
     cat?.isAll || base[0]?.id === 'all'
       ? base
-      : [{ id: 'all', title: '全部书签' }, ...base];
+      : [{ id: 'all', title: '首页' }, ...base];
 
   function draw(hiddenCount) {
     els.breadcrumb.textContent = '';
@@ -420,6 +493,35 @@ function renderBreadcrumb() {
 
 /* ---------------- 书签列表 ---------------- */
 
+function makeFolderTileEl(folder, container) {
+  const div = document.createElement('div');
+  div.className = 'bm folder-tile';
+  div.title = (folder.folderPath ? folder.folderPath + '\n' : '') + folder.title;
+
+  const img = document.createElement('img');
+  img.className = 'bm-favicon';
+  img.width = 16;
+  img.height = 16;
+  img.alt = '';
+  img.src = FOLDER_ICON;
+
+  const span = document.createElement('span');
+  span.className = 'bm-title';
+  span.textContent = folder.title;
+
+  const count = document.createElement('span');
+  count.className = 'folder-tile-count';
+  count.textContent = String(folder.items.length);
+
+  div.append(img, span, count);
+  div.addEventListener('click', () => selectCategory(folder.id));
+  div.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    showFolderMenu(e, folder);
+  });
+  container.appendChild(div);
+}
+
 function makeBookmarkEl(b, frag) {
   const a = document.createElement('a');
   a.className = 'bm';
@@ -436,9 +538,20 @@ function makeBookmarkEl(b, frag) {
   img.loading = 'lazy';
   img.alt = '';
   img.referrerPolicy = 'no-referrer';
-  img.src = faviconUrl(b.url);
+
+  // 图标候选链：开启联网获取时先试站点 /favicon.ico，再回退到浏览器本地 favicon，最后用默认图标
+  const candidates = [];
+  const pushCandidate = (u) => {
+    if (u && !candidates.includes(u)) candidates.push(u);
+  };
+  if (onlineFavicons) pushCandidate(remoteFaviconUrl(b.url));
+  pushCandidate(faviconUrl(b.url));
+  pushCandidate(DEFAULT_ICON);
+  let candidateIndex = 0;
+  img.src = candidates[0];
   img.addEventListener('error', () => {
-    img.src = DEFAULT_ICON;
+    candidateIndex++;
+    if (candidateIndex < candidates.length) img.src = candidates[candidateIndex];
   });
 
   const span = document.createElement('span');
@@ -473,6 +586,7 @@ function makeBookmarkEl(b, frag) {
 
 function render() {
   const query = els.search.value.trim().toLowerCase();
+  const activeCat = selectedCategory();
   let items;
 
   if (query) {
@@ -480,18 +594,24 @@ function render() {
       (b) => b.title.toLowerCase().includes(query) || b.url.toLowerCase().includes(query)
     );
   } else {
-    const cat = selectedCategory();
-    items = cat ? cat.items : [];
+    items = activeCat ? activeCat.items : [];
   }
+
+  const isFolderView = !query && activeCat && activeCat.isFolder;
+  const folderChildren = isFolderView ? activeCat.childFolders || [] : [];
+  const directBookmarks = isFolderView ? activeCat.directItems || [] : [];
 
   els.bookmarks.textContent = '';
 
-  const activeCat = selectedCategory();
   setStatus(
     query
       ? `全局搜索 “${els.search.value.trim()}”：${items.length} 个书签`
       : `${activeCat ? activeCat.folderPath || activeCat.title : ''} · ${items.length} 个书签`
   );
+
+  const isHomeView = selectedId === 'all' || selectedId === 'all-v';
+  const isVertical = isHomeView ? selectedId === 'all-v' : globalView === 'vertical';
+  els.bookmarks.classList.toggle('vertical', isVertical);
 
   if (!items.length) {
     els.empty.hidden = false;
@@ -501,8 +621,10 @@ function render() {
 
   const frag = document.createDocumentFragment();
 
-  // 「全部书签」视图：按文件夹分组，并给每个文件夹加大标题
-  if (!query && selectedId === 'all' && allGroups.length) {
+  const groupedAll =
+    !query && (selectedId === 'all' || selectedId === 'all-v') && allGroups.length;
+
+  if (groupedAll) {
     for (const group of allGroups) {
       const heading = document.createElement('div');
       heading.className = 'folder-heading';
@@ -522,10 +644,35 @@ function render() {
           selectCategory(group.folderId);
         }
       });
-      frag.appendChild(heading);
 
-      for (const b of group.items) makeBookmarkEl(b, frag);
+      if (isVertical) {
+        const section = document.createElement('section');
+        section.className = 'v-group';
+        const list = document.createElement('div');
+        list.className = 'v-items';
+        for (const b of group.items) makeBookmarkEl(b, list);
+        section.append(heading, list);
+        frag.appendChild(section);
+      } else {
+        frag.appendChild(heading);
+        for (const b of group.items) makeBookmarkEl(b, frag);
+      }
     }
+  } else if (isFolderView) {
+    // 文件夹视图：先显示子文件夹，再显示本层书签
+    let container = frag;
+    if (isVertical) {
+      container = document.createElement('div');
+      container.className = 'v-items';
+      frag.appendChild(container);
+    }
+    for (const child of folderChildren) makeFolderTileEl(child, container);
+    for (const b of directBookmarks) makeBookmarkEl(b, container);
+  } else if (isVertical) {
+    const list = document.createElement('div');
+    list.className = 'v-items';
+    for (const b of items) makeBookmarkEl(b, list);
+    frag.appendChild(list);
   } else {
     for (const b of items) makeBookmarkEl(b, frag);
   }
@@ -618,7 +765,8 @@ function showMenu(x, y, entries) {
     const item = document.createElement('div');
     item.className = 'ctx-item' + (entry.danger ? ' danger' : '');
     item.textContent = entry.label;
-    item.addEventListener('click', () => {
+    item.addEventListener('click', (e) => {
+      e.stopPropagation();
       hideMenu();
       entry.action();
     });
@@ -664,14 +812,104 @@ function showBookmarkMenu(e, b) {
   ]);
 }
 
-function showMainMenu(anchor) {
+async function getHomeDefaultView() {
+  try {
+    const d = await chrome.storage.local.get('homeDefaultView');
+    return d.homeDefaultView === 'vertical' ? 'vertical' : 'horizontal';
+  } catch (_) {
+    return 'horizontal';
+  }
+}
+
+async function getGlobalView() {
+  try {
+    const d = await chrome.storage.local.get('globalView');
+    return d.globalView === 'vertical' ? 'vertical' : 'horizontal';
+  } catch (_) {
+    return 'horizontal';
+  }
+}
+
+async function setHomeDefaultView(view) {
+  try {
+    await chrome.storage.local.set({ homeDefaultView: view });
+  } catch (_) {}
+  // 如果当前正停在首页视图，立即切换
+  if (selectedId === 'all' || selectedId === 'all-v') {
+    selectCategory(view === 'vertical' ? 'all-v' : 'all', false);
+  }
+  setStatus(view === 'vertical' ? '首页视图已设为竖版' : '首页视图已设为横版');
+}
+
+async function setGlobalView(view) {
+  globalView = view === 'vertical' ? 'vertical' : 'horizontal';
+  try {
+    await chrome.storage.local.set({ globalView });
+  } catch (_) {}
+  // 当前若正在看某个文件夹，立即切换视图
+  if (selectedId !== 'all' && selectedId !== 'all-v') {
+    render();
+  }
+  setStatus(globalView === 'vertical' ? '全局视图已设为竖版' : '全局视图已设为横版');
+}
+
+async function setOnlineFavicons(enabled) {
+  onlineFavicons = !!enabled;
+  try {
+    await chrome.storage.local.set({ onlineFavicons });
+  } catch (_) {}
+  faviconCache.clear();
+  render();
+  setStatus(
+    onlineFavicons
+      ? '已开启联网获取图标（直接从网站请求 /favicon.ico）'
+      : '已关闭联网获取图标（仅使用浏览器本地缓存）'
+  );
+}
+
+async function showViewMenu(x, y) {
+  const hv = await getHomeDefaultView();
+  const gv = await getGlobalView();
+  const mark = (cur, v) => (cur === v ? ' ✓' : '');
+  showMenu(x, y, [
+    {
+      label: '首页视图设置：横版' + mark(hv, 'horizontal'),
+      action: () => setHomeDefaultView('horizontal'),
+    },
+    {
+      label: '首页视图设置：竖版' + mark(hv, 'vertical'),
+      action: () => setHomeDefaultView('vertical'),
+    },
+    '-',
+    {
+      label: '全局视图设置：横版' + mark(gv, 'horizontal'),
+      action: () => setGlobalView('horizontal'),
+    },
+    {
+      label: '全局视图设置：竖版' + mark(gv, 'vertical'),
+      action: () => setGlobalView('vertical'),
+    },
+  ]);
+}
+
+async function showMainMenu(anchor) {
   const rect = anchor.getBoundingClientRect();
-  showMenu(rect.left, rect.bottom + 2, [
+  const x = rect.left;
+  const y = rect.bottom + 2;
+  showMenu(x, y, [
     { label: '添加新书签', action: () => openBookmarkDialog(null, defaultParentId()) },
     { label: '添加新文件夹', action: () => openFolderDialog(null, defaultParentId()) },
     '-',
+    { label: '视图设置', action: () => showViewMenu(x, y) },
+    {
+      label: '联网获取图标：' + (onlineFavicons ? '已开启 ✓' : '已关闭'),
+      action: () => setOnlineFavicons(!onlineFavicons),
+    },
+    '-',
     { label: '导入书签…', action: () => els.fileImport.click() },
     { label: '导出书签', action: exportBookmarks },
+    '-',
+    { label: '备份与恢复…', action: openWebdavDialog },
   ]);
 }
 
@@ -924,21 +1162,333 @@ els.formCancel.addEventListener('click', () => {
   editing = null;
 });
 
-function confirmDelete(message, action) {
+function confirmDelete(message, action, opts = {}) {
   els.confirmText.textContent = message;
+  els.confirmOk.textContent = opts.label || '删除';
+  els.confirmOk.className = 'btn ' + (opts.danger === false ? 'primary' : 'danger');
   els.confirmOk.onclick = async () => {
     els.confirmDialog.close();
     try {
       await action();
       refreshSoon();
     } catch (err) {
-      setStatus('删除失败：' + err.message);
+      setStatus('操作失败：' + err.message);
     }
   };
   els.confirmDialog.showModal();
 }
 
 els.confirmCancel.addEventListener('click', () => els.confirmDialog.close());
+
+/* ---------------- WebDAV 备份与恢复 ---------------- */
+
+function sendBg(msg) {
+  return new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(msg).then(
+        (res) => resolve(res || { ok: false, error: '后台无响应' }),
+        (err) => resolve({ ok: false, error: err.message })
+      );
+    } catch (err) {
+      resolve({ ok: false, error: err.message });
+    }
+  });
+}
+
+function setWdStatus(text, kind) {
+  els.wdStatus.textContent = text;
+  els.wdStatus.className = 'wd-status' + (kind ? ' ' + kind : '');
+}
+
+function setWdConn(state, text) {
+  els.wdConnDot.className = 'conn-dot' + (state ? ' ' + state : '');
+  els.wdConnText.textContent = text;
+}
+
+function formatTime(ts) {
+  const d = new Date(ts);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+async function openWebdavDialog() {
+  const d = await chrome.storage.local.get([
+    'webdavUrl',
+    'webdavUser',
+    'webdavPass',
+    'webdavKeep',
+    'webdavAuto',
+    'lastWebdavBackupAt',
+    'lastWebdavBackupName',
+    'lastWebdavBackupError',
+  ]);
+  els.wdUrl.value = d.webdavUrl || '';
+  els.wdUser.value = d.webdavUser || '';
+  els.wdPass.value = d.webdavPass || '';
+  els.wdKeep.value = d.webdavKeep || 10;
+  els.wdAuto.checked = !!d.webdavAuto;
+
+  if (d.lastWebdavBackupError) {
+    setWdStatus('上次自动备份失败：' + d.lastWebdavBackupError, 'error');
+  } else if (d.lastWebdavBackupAt) {
+    setWdStatus(
+      `上次备份：${formatTime(d.lastWebdavBackupAt)}${d.lastWebdavBackupName ? '（' + d.lastWebdavBackupName + '）' : ''}`,
+      'ok'
+    );
+  } else {
+    setWdStatus('未配置或尚未备份');
+  }
+
+  setWdConn('', '连通性未检测');
+  els.wdList.textContent = '';
+  els.webdavDialog.showModal();
+  if (d.webdavUrl) {
+    testWebdav(false);
+    refreshWebdavList();
+  }
+}
+
+async function saveWebdavSettings(requestPermission) {
+  const url = els.wdUrl.value.trim();
+  if (!url) {
+    setWdStatus('请填写 WebDAV 服务器地址', 'error');
+    return false;
+  }
+  let origin;
+  try {
+    origin = new URL(url).origin;
+  } catch (_) {
+    setWdStatus('服务器地址格式不正确（需以 http:// 或 https:// 开头）', 'error');
+    return false;
+  }
+  if (requestPermission && chrome.permissions) {
+    try {
+      const granted = await chrome.permissions.request({ origins: [origin + '/*'] });
+      if (!granted) {
+        setWdStatus('未授予访问该服务器的权限，无法连接', 'error');
+        return false;
+      }
+    } catch (err) {
+      setWdStatus('申请服务器访问权限失败：' + err.message, 'error');
+      return false;
+    }
+  }
+
+  const keep = Math.max(1, Math.min(50, parseInt(els.wdKeep.value, 10) || 10));
+  await chrome.storage.local.set({
+    webdavUrl: url,
+    webdavUser: els.wdUser.value.trim(),
+    webdavPass: els.wdPass.value,
+    webdavKeep: keep,
+    webdavAuto: els.wdAuto.checked,
+  });
+  await sendBg({ type: 'webdavConfigChanged' });
+  return true;
+}
+
+async function testWebdav(saveFirst = true) {
+  if (saveFirst && !(await saveWebdavSettings(true))) return;
+  setWdConn('testing', '检测中…');
+  const res = await sendBg({ type: 'webdavTest' });
+  if (!res.ok) {
+    setWdConn('err', '连接失败：' + res.error);
+    return;
+  }
+  setWdConn('ok', '连接正常');
+  setWdStatus('WebDAV 连通性正常', 'ok');
+  if (saveFirst) refreshWebdavList();
+}
+
+async function refreshWebdavList() {
+  els.wdList.textContent = '';
+  const msg = document.createElement('div');
+  msg.className = 'wd-empty';
+  msg.textContent = '正在读取远端备份列表…';
+  els.wdList.appendChild(msg);
+
+  const res = await sendBg({ type: 'webdavList' });
+  els.wdList.textContent = '';
+
+  if (!res.ok) {
+    const err = document.createElement('div');
+    err.className = 'wd-empty';
+    err.textContent = '读取列表失败：' + res.error;
+    els.wdList.appendChild(err);
+    return;
+  }
+  if (!res.list.length) {
+    const err = document.createElement('div');
+    err.className = 'wd-empty';
+    err.textContent = '远端还没有备份文件';
+    els.wdList.appendChild(err);
+    return;
+  }
+
+  for (const name of res.list) {
+    const row = document.createElement('div');
+    row.className = 'wd-file';
+    const label = document.createElement('span');
+    label.className = 'wd-file-name';
+    label.textContent = name;
+    label.title = name;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn small';
+    btn.textContent = '恢复';
+    btn.addEventListener('click', () => restoreFromWebdav(name));
+    row.append(label, btn);
+    els.wdList.appendChild(row);
+  }
+}
+
+function backupNodeToItems(node) {
+  const items = [];
+  for (const child of node.children || []) {
+    if (child.url) {
+      items.push({ type: 'bookmark', title: child.title || child.url, url: child.url });
+    } else {
+      items.push({
+        type: 'folder',
+        title: child.title || '文件夹',
+        children: backupNodeToItems(child),
+      });
+    }
+  }
+  return items;
+}
+
+async function importBackupObject(data) {
+  if (!data || data.format !== 'multi-column-bookmarks-backup' || !data.tree) {
+    throw new Error('备份文件格式不匹配');
+  }
+  const items = backupNodeToItems(data.tree);
+  const total = countImportItems(items);
+  if (!total && !items.some((it) => it.type === 'folder')) {
+    throw new Error('备份里没有书签');
+  }
+
+  // 恢复前把当前书签树存一份本地快照，以便出问题时可回溯
+  try {
+    const current = await chrome.bookmarks.getTree();
+    await chrome.storage.local.set({
+      preRestoreBackup: JSON.stringify({
+        format: 'multi-column-bookmarks-backup',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        tree: current[0],
+      }),
+      preRestoreBackupAt: Date.now(),
+    });
+  } catch (_) {}
+
+  const rootId = rootFolders[0]?.id || (await chrome.bookmarks.getTree())[0].children?.[0]?.id;
+  if (!rootId) throw new Error('找不到书签栏');
+  const children = await chrome.bookmarks.getChildren(rootId);
+  let importedFolder = children.find((c) => !c.url && c.title === '已导入');
+  if (!importedFolder) {
+    importedFolder = await chrome.bookmarks.create({ parentId: rootId, title: '已导入' });
+  }
+
+  const count = await importItems(items, importedFolder.id);
+  pendingSelectId = importedFolder.id;
+  refreshSoon();
+  return count;
+}
+
+function restoreFromWebdav(name) {
+  confirmDelete(
+    `将把备份「${name}」中的书签导入到「书签栏 › 已导入」，不会删除或覆盖现有书签。确定恢复吗？`,
+    async () => {
+      setWdStatus('正在下载备份…');
+      const res = await sendBg({ type: 'webdavGet', name });
+      if (!res.ok) throw new Error(res.error);
+      let data;
+      try {
+        data = JSON.parse(res.text);
+      } catch (_) {
+        throw new Error('备份文件不是有效的 JSON');
+      }
+      const count = await importBackupObject(data);
+      setWdStatus(`已恢复 ${count} 个书签到「已导入」`, 'ok');
+      await refreshWebdavList();
+    },
+    { label: '恢复', danger: false }
+  );
+}
+
+async function localBackup() {
+  setWdStatus('正在生成本地备份…');
+  const res = await sendBg({ type: 'backupExport' });
+  if (!res.ok) {
+    setWdStatus('本地备份失败：' + res.error, 'error');
+    return;
+  }
+  const blob = new Blob([res.json], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = res.filename || 'bookmark-backup.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  setWdStatus('已导出本地备份：' + a.download, 'ok');
+}
+
+els.fileRestoreJson.addEventListener('change', async () => {
+  const file = els.fileRestoreJson.files && els.fileRestoreJson.files[0];
+  els.fileRestoreJson.value = '';
+  if (!file) return;
+
+  let data;
+  try {
+    data = JSON.parse(await file.text());
+  } catch (_) {
+    setWdStatus('本地恢复失败：不是有效的 JSON 文件', 'error');
+    return;
+  }
+  if (!data || data.format !== 'multi-column-bookmarks-backup' || !data.tree) {
+    setWdStatus('本地恢复失败：备份文件格式不匹配', 'error');
+    return;
+  }
+
+  confirmDelete(
+    `将把本地备份「${file.name}」中的书签导入到「书签栏 › 已导入」，不会删除或覆盖现有书签。确定恢复吗？`,
+    async () => {
+      const count = await importBackupObject(data);
+      setWdStatus(`已恢复 ${count} 个书签到「已导入」`, 'ok');
+    },
+    { label: '恢复', danger: false }
+  );
+});
+
+els.wdSave.addEventListener('click', async () => {
+  if (!(await saveWebdavSettings(true))) return;
+  setWdStatus('设置已保存', 'ok');
+});
+
+els.wdBackup.addEventListener('click', async () => {
+  if (!(await saveWebdavSettings(true))) return;
+  setWdStatus('正在备份到 WebDAV…');
+  const res = await sendBg({ type: 'webdavBackup' });
+  if (!res.ok) {
+    setWdStatus('备份失败：' + res.error, 'error');
+    return;
+  }
+  const r = res.result;
+  setWdConn('ok', '连接正常');
+  setWdStatus(
+    `备份成功：${r.name}` + (r.removed ? `（已清理 ${r.removed} 份旧备份）` : ''),
+    'ok'
+  );
+  await refreshWebdavList();
+});
+
+els.wdTest.addEventListener('click', () => testWebdav(true));
+els.wdRefresh.addEventListener('click', () => refreshWebdavList());
+els.wdClose.addEventListener('click', () => els.webdavDialog.close());
+els.localBackup.addEventListener('click', localBackup);
+els.localRestore.addEventListener('click', () => els.fileRestoreJson.click());
 
 /* ---------------- 顶部交互 ---------------- */
 
@@ -952,6 +1502,7 @@ els.search.addEventListener('input', () => {
 els.bookmarks.addEventListener(
   'wheel',
   (e) => {
+    if (els.bookmarks.classList.contains('vertical')) return;
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && els.bookmarks.scrollWidth > els.bookmarks.clientWidth) {
       els.bookmarks.scrollLeft += e.deltaY;
       e.preventDefault();
@@ -962,6 +1513,35 @@ els.bookmarks.addEventListener(
 
 els.toggle.addEventListener('click', () => {
   els.sidebar.classList.toggle('hidden');
+});
+
+/* ---------------- 侧栏宽度可拖动调整 ---------------- */
+
+const SIDEBAR_DEFAULT_WIDTH = 212;
+
+function applySidebarWidth(w) {
+  const width = Math.max(130, Math.min(520, Math.round(w || SIDEBAR_DEFAULT_WIDTH)));
+  els.sidebar.style.width = width + 'px';
+  els.sidebar.style.flexBasis = width + 'px';
+}
+
+els.sidebarResizer.addEventListener('mousedown', (e) => {
+  e.preventDefault();
+  document.body.classList.add('resizing');
+
+  const onMove = (ev) => {
+    const left = els.sidebar.getBoundingClientRect().left;
+    applySidebarWidth(ev.clientX - left);
+  };
+  const onUp = () => {
+    document.body.classList.remove('resizing');
+    window.removeEventListener('mousemove', onMove);
+    window.removeEventListener('mouseup', onUp);
+    const w = Math.round(els.sidebar.getBoundingClientRect().width);
+    chrome.storage.local.set({ sidebarWidth: w }).catch(() => {});
+  };
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
 });
 
 els.menuBtn.addEventListener('click', (e) => {
@@ -1032,9 +1612,11 @@ function scheduleReload() {
   reloadTimer = setTimeout(async () => {
     try {
       const scrollLeft = els.bookmarks.scrollLeft;
+      const scrollTop = els.bookmarks.scrollTop;
       const sideScroll = els.sidebar.scrollTop;
       await load();
       els.bookmarks.scrollLeft = scrollLeft;
+      els.bookmarks.scrollTop = scrollTop;
       els.sidebar.scrollTop = sideScroll;
     } catch (err) {
       setStatus('刷新失败：' + err.message);
@@ -1053,6 +1635,25 @@ chrome.bookmarks.onImportEnded.addListener(scheduleReload);
 
 // 打开面板时自动聚焦搜索框
 els.search.focus();
-load().catch((err) => {
+(async () => {
+  let view = 'horizontal';
+  let width = SIDEBAR_DEFAULT_WIDTH;
+  try {
+    const d = await chrome.storage.local.get([
+      'homeDefaultView',
+      'globalView',
+      'sidebarWidth',
+      'onlineFavicons',
+    ]);
+    if (d.homeDefaultView === 'vertical') view = 'vertical';
+    if (d.globalView === 'vertical') globalView = 'vertical';
+    else globalView = 'horizontal';
+    onlineFavicons = !!d.onlineFavicons;
+    if (typeof d.sidebarWidth === 'number') width = d.sidebarWidth;
+  } catch (_) {}
+  selectedId = view === 'vertical' ? 'all-v' : 'all';
+  applySidebarWidth(width);
+  await load();
+})().catch((err) => {
   setStatus('加载书签失败：' + err.message);
 });

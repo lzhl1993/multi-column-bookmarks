@@ -18,6 +18,7 @@
   </header>
   <div class="layout">
     <nav id="sidebar" class="sidebar"></nav>
+    <div id="sidebar-resizer" class="sidebar-resizer" title="拖动调整侧栏宽度"></div>
     <main class="main" id="main">
       <div id="status" class="status"></div>
       <div id="bookmarks" class="bookmarks"></div>
@@ -59,7 +60,62 @@
     </form>
   </dialog>
 
+  <dialog id="webdav-dialog" class="dialog wide">
+    <form id="webdav-form" novalidate>
+      <h3>备份与恢复</h3>
+      <div class="section-title">远端（WebDAV）</div>
+      <label class="field">
+        <span>服务器地址（例如 https://dav.example.com/dav/bookmarks/）</span>
+        <input id="wd-url" type="text" placeholder="https://dav.example.com/dav/bookmarks/" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span>用户名</span>
+          <input id="wd-user" type="text" autocomplete="off">
+        </label>
+        <label class="field">
+          <span>密码 / 应用密码</span>
+          <input id="wd-pass" type="password" autocomplete="off">
+        </label>
+      </div>
+      <div class="field-row">
+        <label class="field">
+          <span>保留备份份数</span>
+          <input id="wd-keep" type="number" min="1" max="50" value="10">
+        </label>
+        <label class="field check">
+          <input id="wd-auto" type="checkbox">
+          <span>每天自动备份一次</span>
+        </label>
+      </div>
+      <div class="wd-conn-row">
+        <span class="wd-conn">
+          <span id="wd-conn-dot" class="conn-dot"></span>
+          <span id="wd-conn-text">连通性未检测</span>
+        </span>
+        <button type="button" id="wd-test" class="btn small">检测连通性</button>
+      </div>
+      <div id="wd-status" class="wd-status">未配置</div>
+      <div class="wd-list-head">
+        <span>远端备份</span>
+        <button type="button" id="wd-refresh" class="btn small">刷新列表</button>
+      </div>
+      <div id="wd-list" class="wd-list"></div>
+      <div class="section-title">本地</div>
+      <div class="wd-local-actions">
+        <button type="button" id="local-backup" class="btn">本地备份（导出 JSON）</button>
+        <button type="button" id="local-restore" class="btn">本地恢复（选择 JSON）</button>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="wd-close" class="btn">关闭</button>
+        <button type="button" id="wd-save" class="btn">保存设置</button>
+        <button type="button" id="wd-backup" class="btn primary">立即备份</button>
+      </div>
+    </form>
+  </dialog>
+
   <input id="file-import" type="file" accept=".html,.htm,text/html" hidden>
+  <input id="file-restore-json" type="file" accept=".json,application/json" hidden>
   <script src="panel.js"></script>
 </body>
 </html>
