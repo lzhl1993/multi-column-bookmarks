@@ -73,7 +73,15 @@ function pad2(n) {
   return String(n).padStart(2, '0');
 }
 
-function backupFileName(d = new Date()) {
+function countBookmarks(node) {
+  if (!node) return 0;
+  if (node.url) return 1;
+  let n = 0;
+  for (const c of node.children || []) n += countBookmarks(c);
+  return n;
+}
+
+function backupFileName(count, d = new Date()) {
   return (
     'bookmark-backup-' +
     d.getFullYear() +
@@ -83,6 +91,8 @@ function backupFileName(d = new Date()) {
     pad2(d.getHours()) +
     pad2(d.getMinutes()) +
     pad2(d.getSeconds()) +
+    '-' +
+    count +
     '.json'
   );
 }
@@ -134,7 +144,7 @@ async function backupToWebdav() {
   if (!cfg.url) throw new Error('未配置 WebDAV 地址');
 
   const data = await buildBackupData();
-  const name = backupFileName();
+  const name = backupFileName(countBookmarks(data.tree));
   const res = await wdFetch(cfg, 'PUT', name, {
     headers: { 'Content-Type': 'application/octet-stream' },
     body: JSON.stringify(data, null, 2),
@@ -277,13 +287,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === 'webdavDelete') {
+    (async () => {
+      const cfg = await getWdConfig();
+      await wdFetch(cfg, 'DELETE', msg.name);
+    })()
+      .then(() => sendResponse({ ok: true }))
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
   if (msg.type === 'backupExport') {
     buildBackupData()
       .then((data) =>
         sendResponse({
           ok: true,
           json: JSON.stringify(data, null, 2),
-          filename: backupFileName(),
+          filename: backupFileName(countBookmarks(data.tree)),
         })
       )
       .catch((err) => sendResponse({ ok: false, error: err.message }));

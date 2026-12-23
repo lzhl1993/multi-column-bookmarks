@@ -892,6 +892,12 @@ async function showViewMenu(x, y) {
   ]);
 }
 
+function openDedupeTab(mode) {
+  const url = chrome.runtime.getURL('dedupe.html') + (mode === 'exact' ? '?mode=exact' : '');
+  chrome.tabs.create({ url });
+}
+
+
 async function showMainMenu(anchor) {
   const rect = anchor.getBoundingClientRect();
   const x = rect.left;
@@ -908,6 +914,8 @@ async function showMainMenu(anchor) {
     '-',
     { label: '导入书签…', action: () => els.fileImport.click() },
     { label: '导出书签', action: exportBookmarks },
+    { label: '去重（完全匹配）…', action: () => openDedupeTab('exact') },
+    { label: '去重（按主域名）…', action: () => openDedupeTab() },
     '-',
     { label: '备份与恢复…', action: openWebdavDialog },
   ]);
@@ -1331,12 +1339,34 @@ async function refreshWebdavList() {
     label.className = 'wd-file-name';
     label.textContent = name;
     label.title = name;
+    const actions = document.createElement('div');
+    actions.className = 'wd-file-actions';
+
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn small';
     btn.textContent = '恢复';
     btn.addEventListener('click', () => restoreFromWebdav(name));
-    row.append(label, btn);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn small danger-text';
+    delBtn.textContent = '删除';
+    delBtn.addEventListener('click', () => {
+      confirmDelete(
+        `确定删除远端备份「${name}」吗？此操作不可撤销。`,
+        async () => {
+          const r = await sendBg({ type: 'webdavDelete', name });
+          if (!r.ok) throw new Error(r.error);
+          setWdStatus(`已删除远端备份：${name}`, 'ok');
+          await refreshWebdavList();
+        },
+        { label: '删除' }
+      );
+    });
+
+    actions.append(btn, delBtn);
+    row.append(label, actions);
     els.wdList.appendChild(row);
   }
 }

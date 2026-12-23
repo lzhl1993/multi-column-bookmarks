@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>书签去重（按主域名）</title>
+  <link rel="stylesheet" href="dedupe.css">
+</head>
+<body>
+  <div class="dedupe-page">
+    <h1 id="page-title">书签去重（按主域名）</h1>
+    <p id="page-tip" class="dedupe-tip">
+      按主域名汇总全部书签（包含子域名与不同路径，例如 <code>a.com</code>、<code>1.a.com</code>、<code>a.com/2</code> 归为同一组），只显示同一主域名下有多个书签的分组。请勾选需要删除的书签后手动处理。
+    </p>
+
+    <div class="dedupe-toolbar">
+      <label class="dedupe-all-label"><input type="checkbox" id="dedupe-all"> 全选</label>
+      <span id="dedupe-summary" class="dedupe-summary"></span>
+      <button type="button" id="dedupe-refresh" class="btn">刷新</button>
+      <button type="button" id="dedupe-delete" class="btn danger" disabled>删除选中</button>
+    </div>
+
+    <div id="dedupe-list" class="dedupe-list"></div>
+  </div>
+
+  <dialog id="confirm-dialog" class="dialog small">
+    <form method="dialog">
+      <p id="confirm-text"></p>
+      <div class="dialog-actions">
+        <button type="button" id="confirm-cancel" class="btn">取消</button>
+        <button type="button" id="confirm-ok" class="btn danger">删除</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="dedupe.js"></script>
+</body>
+</html>

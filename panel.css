@@ -552,6 +552,22 @@ body.resizing {
   text-align: center;
 }
 
+.wd-file-actions {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 6px;
+}
+
+.btn.danger-text {
+  color: var(--danger);
+  border-color: var(--border);
+  background: transparent;
+}
+
+.btn.danger-text:hover {
+  background: rgba(217, 48, 37, 0.12);
+}
+
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
@@ -618,4 +634,9 @@ body.resizing {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }

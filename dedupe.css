@@ -1,0 +1,226 @@
+:root {
+  --bg: #ffffff;
+  --fg: #1c1c1d;
+  --fg-dim: #5f6368;
+  --border: #e8eaed;
+  --hover: rgba(0, 0, 0, 0.05);
+  --active: rgba(67, 79, 207, 0.1);
+  --accent: #434fcf;
+  --danger: #d93025;
+  --search-bg: #f1f3f4;
+  --font: "Microsoft YaHei UI", "Noto Sans CJK SC", "WenQuanYi Zen Hei", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1b1b1f;
+    --fg: #e8eaed;
+    --fg-dim: #9aa0a6;
+    --border: #35363a;
+    --hover: rgba(255, 255, 255, 0.08);
+    --active: rgba(139, 152, 255, 0.18);
+    --accent: #8b98ff;
+    --danger: #f28b82;
+    --search-bg: #2a2b30;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--fg);
+  font: 13px/1.45 var(--font);
+}
+
+.dedupe-page {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 24px 60px;
+}
+
+h1 {
+  margin: 0 0 8px;
+  font-size: 22px;
+  font-weight: 500;
+}
+
+.dedupe-tip {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--fg-dim);
+  line-height: 1.6;
+}
+
+.dedupe-tip code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--search-bg);
+  font-size: 12px;
+}
+
+.dedupe-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  margin-bottom: 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--fg-dim);
+}
+
+.dedupe-all-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  color: var(--fg);
+}
+
+input[type='checkbox'] {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.dedupe-summary { flex: 1; }
+
+.btn {
+  padding: 6px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.btn:hover { background: var(--active); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.danger:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.dedupe-empty {
+  padding: 48px 20px;
+  text-align: center;
+  color: var(--fg-dim);
+  font-size: 14px;
+}
+
+.dedupe-group {
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.dedupe-domain {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--search-bg);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.dedupe-domain-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--fg-dim);
+  flex: 0 0 auto;
+}
+
+.dedupe-domain.exact {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--fg);
+  word-break: break-all;
+}
+
+.dedupe-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+}
+
+.dedupe-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  min-width: 0;
+  border-top: 1px solid var(--border);
+}
+
+.dedupe-item:hover { background: var(--hover); }
+
+.dedupe-item input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+}
+
+.bm-favicon {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+}
+
+.dedupe-item-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  text-decoration: none;
+  color: var(--fg);
+}
+
+.dedupe-item-title {
+  font-size: 13px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dedupe-item-url {
+  font-size: 11px;
+  color: var(--fg-dim);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dedupe-item-main:hover .dedupe-item-title { color: var(--accent); }
+
+/* 确认框 */
+.dialog {
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: inherit;
+  width: min(340px, calc(100vw - 32px));
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.3);
+}
+
+.dialog.small { width: min(300px, calc(100vw - 32px)); }
+.dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.dialog p { margin: 0 0 16px; line-height: 1.5; }
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
